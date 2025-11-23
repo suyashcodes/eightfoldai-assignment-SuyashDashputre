@@ -184,13 +184,25 @@ const Feedback = () => {
                 </div>
 
                 {/* Action Buttons */}
-                <div className="flex flex-col md:flex-row gap-4 justify-center pt-8">
-                    <Button onClick={() => navigate('/setup')} className="md:w-auto px-8 py-4">
-                        Practice Again
-                    </Button>
-                    <Button variant="outline" onClick={() => navigate('/dashboard')} className="md:w-auto px-8 py-4">
-                        Back to Dashboard
-                    </Button>
+                <div className="flex flex-col sm:flex-row gap-4 justify-center pt-8">
+                    <button
+                        onClick={() => navigate('/setup')}
+                        className="px-8 py-4 bg-gradient-to-r from-gray-700 to-gray-800 hover:from-gray-600 hover:to-gray-700 rounded-xl font-semibold transition-all shadow-lg hover:shadow-xl"
+                    >
+                        <span className="flex items-center justify-center gap-2">
+                            <ArrowRight size={20} />
+                            Practice Again
+                        </span>
+                    </button>
+                    <button
+                        onClick={() => navigate('/dashboard')}
+                        className="px-8 py-4 bg-slate-800 hover:bg-slate-700 border border-slate-700 hover:border-slate-600 rounded-xl font-semibold transition-all"
+                    >
+                        <span className="flex items-center justify-center gap-2">
+                            <Home size={20} />
+                            Back to Dashboard
+                        </span>
+                    </button>
                 </div>
             </motion.div>
         </div>

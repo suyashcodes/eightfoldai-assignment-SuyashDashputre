@@ -44,12 +44,32 @@ const Dashboard = () => {
             const bestScore = completedInterviews.length > 0 ? Math.max(...completedInterviews.map(i => i.overall_score || 0)) : 0;
             const totalQuestions = completedInterviews.reduce((sum, i) => sum + (i.question_count || 0), 0);
 
+            // Get unique recent roles (last 5)
+            const recentRoles = [];
+            const seenRoles = new Set();
+            
+            for (const interview of interviewsData || []) {
+                const roleKey = `${interview.role}-${interview.industry}-${interview.experience}`;
+                if (!seenRoles.has(roleKey) && interview.role) {
+                    seenRoles.add(roleKey);
+                    recentRoles.push({
+                        role: interview.role,
+                        industry: interview.industry || interview.category,
+                        experience: interview.experience,
+                        jobDescription: interview.job_description,
+                        lastPracticed: interview.created_at
+                    });
+                    if (recentRoles.length >= 5) break;
+                }
+            }
+
             setStats({
                 total: interviewsData?.length || 0,
                 completed: completedInterviews.length,
                 averageScore: avgScore,
                 bestScore: bestScore,
-                totalQuestions: totalQuestions
+                totalQuestions: totalQuestions,
+                recentRoles: recentRoles
             });
 
         } catch (error) {
@@ -139,6 +159,47 @@ const Dashboard = () => {
                     </div>
                     <ChevronRight size={24} />
                 </motion.button>
+
+                {/* Recent Roles - Quick Restart */}
+                {stats?.recentRoles && stats.recentRoles.length > 0 && (
+                    <div className="mb-8">
+                        <h2 className="text-xl font-bold mb-4">Recent Practice Roles</h2>
+                        <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-4">
+                            {stats.recentRoles.map((roleData, idx) => (
+                                <motion.button
+                                    key={idx}
+                                    whileHover={{ scale: 1.02 }}
+                                    whileTap={{ scale: 0.98 }}
+                                    onClick={() => {
+                                        // Navigate to setup with pre-filled data
+                                        navigate('/setup', { 
+                                            state: { 
+                                                prefill: {
+                                                    role: roleData.role,
+                                                    industry: roleData.industry,
+                                                    experience: roleData.experience,
+                                                    jobDescription: roleData.jobDescription
+                                                }
+                                            } 
+                                        });
+                                    }}
+                                    className="p-4 bg-slate-800/50 hover:bg-slate-800 border border-slate-700/50 hover:border-slate-600 rounded-xl transition-all text-left"
+                                >
+                                    <div className="flex items-start justify-between mb-2">
+                                        <h3 className="font-semibold text-white">{roleData.role}</h3>
+                                        <ChevronRight size={18} className="text-gray-400" />
+                                    </div>
+                                    <p className="text-sm text-gray-400 mb-1">{roleData.industry}</p>
+                                    <p className="text-xs text-gray-500">{roleData.experience}</p>
+                                    <div className="mt-3 text-xs text-emerald-400 flex items-center gap-1">
+                                        <PlayCircle size={14} />
+                                        Practice Again
+                                    </div>
+                                </motion.button>
+                            ))}
+                        </div>
+                    </div>
+                )}
 
                 {/* Past Interviews */}
                 <div className="mb-8">

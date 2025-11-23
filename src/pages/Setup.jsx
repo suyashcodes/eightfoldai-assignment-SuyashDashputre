@@ -1,5 +1,5 @@
-import React, { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import React, { useState, useEffect } from 'react';
+import { useNavigate, useLocation } from 'react-router-dom';
 import { useInterview } from '../context/InterviewContext';
 import { ArrowRight, Briefcase, Building2, Clock, FileText } from 'lucide-react';
 
@@ -41,6 +41,7 @@ const EXPERIENCE_LEVELS = [
 
 const Setup = () => {
     const navigate = useNavigate();
+    const location = useLocation();
     const { dispatch } = useInterview();
     
     const [formData, setFormData] = useState({
@@ -52,6 +53,20 @@ const Setup = () => {
     });
 
     const [showCustomIndustry, setShowCustomIndustry] = useState(false);
+
+    // Prefill form data if coming from "Practice Again"
+    useEffect(() => {
+        if (location.state?.prefill) {
+            const { role, industry, experience, jobDescription } = location.state.prefill;
+            setFormData({
+                role: role || '',
+                industry: industry || '',
+                customIndustry: '',
+                experience: experience || '1-3 years (Junior)',
+                jobDescription: jobDescription || ''
+            });
+        }
+    }, [location.state]);
 
     const handleIndustryChange = (e) => {
         const value = e.target.value;
