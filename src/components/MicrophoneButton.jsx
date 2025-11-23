@@ -46,12 +46,12 @@ export const MicrophoneButton = ({ isListening, onClick, audioLevel = 0 }) => {
                 className={`relative w-20 h-20 rounded-full flex items-center justify-center transition-all duration-300 ${
                     isListening
                         ? 'bg-linear-to-br from-red-500 to-red-600 shadow-lg shadow-red-500/50'
-                        : 'bg-linear-to-br from-sky-500 to-sky-600 shadow-lg shadow-sky-500/50'
+                        : 'bg-linear-to-br from-gray-600 to-gray-700 shadow-lg shadow-gray-600/50'
                 }`}
                 animate={{
                     boxShadow: isListening 
                         ? `0 0 ${20 + audioLevel}px rgba(239, 68, 68, ${0.5 + audioLevel / 200})`
-                        : '0 0 20px rgba(14, 165, 233, 0.5)'
+                        : '0 0 20px rgba(75, 85, 99, 0.5)'
                 }}
             >
                 {isListening ? (

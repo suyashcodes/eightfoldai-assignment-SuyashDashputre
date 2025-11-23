@@ -11,9 +11,11 @@ An intelligent voice-based mock interview system powered by AI that helps job se
 - **🎙️ Natural Voice Interaction**: Speak directly with an AI interviewer using speech recognition
 - **🤖 Adaptive AI Interviewer**: Powered by Meta Llama 3.1 70B - asks role-specific questions and follow-ups
 - **📊 Real-time Feedback**: Visual waveforms, live transcripts, and audio level indicators
-- **📝 Detailed Performance Analysis**: Get comprehensive feedback on communication, technical skills, and areas for improvement
+- **📈 Performance Dashboard**: Track your progress with comprehensive stats and trends
+- **📝 Interview History**: Access complete transcripts of all past interviews
+- **🎯 Detailed Analysis**: Get comprehensive feedback on communication, technical skills, and areas for improvement
 - **🎨 Modern UI/UX**: Clean, professional interface with smooth animations
-- **💾 Interview History**: All interviews saved to Supabase for review
+- **💾 Persistent Storage**: All interviews and feedback saved to Supabase for review
 
 ## 🏗️ Architecture & Design Decisions
 
@@ -196,9 +198,19 @@ http://localhost:5173
 
 ## 📖 Usage Guide
 
-### Starting an Interview
+### Starting Your Journey
 
-1. **Login/Signup** - Create account or sign in
+1. **Sign Up/Login** - Create account or sign in
+2. **Dashboard** - View your stats, past interviews, and progress
+   - Total interviews completed
+   - Average score across all sessions
+   - Best score achieved
+   - Improvement trend (recent vs earlier)
+   - Quick access to recent interviews
+
+### Conducting an Interview
+
+1. **Start New Interview** from dashboard
 2. **Configure Interview**:
    - Enter target role (e.g., "Frontend Developer")
    - Select industry category
@@ -210,25 +222,40 @@ http://localhost:5173
 7. **Continue conversation** - AI asks follow-ups
 8. **Click "End Interview"** when ready for feedback
 
-### Features During Interview
+### Reviewing Your Performance
 
-- **🔇 Toggle Audio**: Mute AI voice responses
-- **📝 Toggle Transcript**: Show/hide conversation panel
-- **🎤 Microphone**: Click to talk, click again to stop
-- **Live Waveform**: Visual feedback while speaking
-- **Response Counter**: Track how many questions answered
+**Immediate Feedback:**
+- Overall score (0-10)
+- Communication score
+- Technical knowledge score
+- Strengths (3+ bullet points)
+- Areas for improvement (3+ bullet points)
+- Summary assessment
 
-### Getting Feedback
+**Interview History:**
+- Access all past interviews
+- Filter by date or score
+- Search by role or category
+- View complete transcripts
+- Track improvement over time
 
-After ending interview:
-- **Overall Score** (0-10)
-- **Communication Score**
-- **Technical Knowledge Score**
-- **Strengths** (3+ bullet points)
-- **Areas for Improvement** (3+ bullet points)
-- **Summary** - Overall assessment
+### Dashboard Features
 
-All feedback is saved to your profile for future reference.
+**Stats Overview:**
+- **Total Interviews**: Count of completed sessions
+- **Average Score**: Your overall performance
+- **Best Score**: Highest achievement
+- **Trend**: Recent performance vs earlier (improvement indicator)
+
+**Recent Interviews:**
+- Quick access to last 5 interviews
+- Click any interview for full details
+
+**Interview Detail View:**
+- Complete Q&A transcript
+- Detailed feedback breakdown
+- Performance metrics
+- Option to practice again
 
 ## 🧪 Testing Different User Personas
 
@@ -316,10 +343,13 @@ interview-practice-partner/
 │   │   ├── useSpeechRecognition.js
 │   │   └── useSpeechSynthesis.js
 │   ├── pages/              # Route components
-│   │   ├── Home.jsx
-│   │   ├── Setup.jsx
-│   │   ├── Interview.jsx
-│   │   ├── Feedback.jsx
+│   │   ├── Home.jsx           # Landing page
+│   │   ├── Dashboard.jsx      # User dashboard with stats
+│   │   ├── History.jsx        # Interview history list
+│   │   ├── InterviewDetail.jsx # Full transcript view
+│   │   ├── Setup.jsx          # Interview configuration
+│   │   ├── Interview.jsx      # Active interview page
+│   │   ├── Feedback.jsx       # Post-interview feedback
 │   │   ├── Login.jsx
 │   │   └── Signup.jsx
 │   ├── services/           # External API services

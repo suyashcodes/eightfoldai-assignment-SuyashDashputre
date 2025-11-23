@@ -6,9 +6,9 @@ const initialState = {
     status: 'idle', // idle, setup, active, feedback
     config: {
         role: '',
-        category: '',
+        industry: '',
         experience: '',
-        resume: null,
+        jobDescription: null,
     },
     messages: [], // { role: 'user' | 'assistant', content: '' }
     feedback: null,

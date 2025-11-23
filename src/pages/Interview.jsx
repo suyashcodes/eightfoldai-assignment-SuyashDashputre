@@ -5,6 +5,8 @@ import { useInterview } from '../context/InterviewContext';
 import { useSpeechRecognition } from '../hooks/useSpeechRecognition';
 import { useSpeechSynthesis } from '../hooks/useSpeechSynthesis';
 import { generateResponse } from '../services/ai';
+import { supabase } from '../services/supabase';
+import { useAuth } from '../hooks/useAuth';
 import { Button } from '../components/Button';
 import { WaveformVisualizer } from '../components/WaveformVisualizer';
 import { TranscriptPanel } from '../components/TranscriptPanel';
@@ -14,6 +16,7 @@ import { Square, Volume2, VolumeX, MessageSquare, Zap } from 'lucide-react';
 const Interview = () => {
     const navigate = useNavigate();
     const { state, dispatch } = useInterview();
+    const { user } = useAuth();
     const { 
         isListening, 
         transcript,
@@ -32,6 +35,8 @@ const Interview = () => {
     const [audioEnabled, setAudioEnabled] = useState(true);
     const [showTranscript, setShowTranscript] = useState(true);
     const [processingTimeout, setProcessingTimeout] = useState(null);
+    const [interviewId, setInterviewId] = useState(null);
+    const [startTime, setStartTime] = useState(null);
     const lastTranscriptRef = useRef('');
 
     // Redirect if no config
@@ -41,10 +46,10 @@ const Interview = () => {
         }
     }, [state.config, navigate]);
 
-    // Initial Question
+    // Initial Question - Create interview in DB
     useEffect(() => {
-        if (state.status === 'active' && state.messages.length === 0 && !isProcessing) {
-            startInterview();
+        if (state.status === 'active' && state.messages.length === 0 && !isProcessing && !interviewId) {
+            createInterviewRecord();
         }
     }, [state.status]);
 
@@ -53,12 +58,10 @@ const Interview = () => {
         if (transcript && transcript !== lastTranscriptRef.current && !isListening) {
             lastTranscriptRef.current = transcript;
             
-            // Clear any existing timeout
             if (processingTimeout) {
                 clearTimeout(processingTimeout);
             }
 
-            // Wait a moment to ensure speech is complete
             const timeout = setTimeout(() => {
                 handleUserResponse(transcript);
                 resetTranscript();
@@ -74,7 +77,39 @@ const Interview = () => {
         };
     }, [transcript, isListening]);
 
-    const startInterview = async () => {
+    // Create interview record in database
+    const createInterviewRecord = async () => {
+        try {
+            const { data, error } = await supabase
+                .from('interviews')
+                .insert({
+                    user_id: user.id,
+                    role: state.config.role,
+                    category: state.config.industry, // For backward compatibility
+                    industry: state.config.industry,
+                    experience: state.config.experience,
+                    job_description: state.config.jobDescription,
+                    status: 'active',
+                    transcript: []
+                })
+                .select()
+                .single();
+
+            if (error) throw error;
+
+            setInterviewId(data.id);
+            setStartTime(new Date());
+            console.log('Interview created:', data.id);
+            
+            // Now start the interview
+            startInterview(data.id);
+        } catch (error) {
+            console.error('Error creating interview:', error);
+            alert('Failed to start interview. Please try again.');
+        }
+    };
+
+    const startInterview = async (dbInterviewId) => {
         setIsProcessing(true);
         const initialMessage = [
             { 
@@ -86,8 +121,13 @@ const Interview = () => {
         const response = await generateResponse(initialMessage, state.config);
 
         if (response) {
+            // Add to local state
             dispatch({ type: 'ADD_MESSAGE', payload: response });
             setCurrentQuestion(response.content);
+            
+            // Save to database
+            await saveMessageToDatabase(dbInterviewId, response.role, response.content);
+            
             if (audioEnabled) {
                 speak(response.content);
             }
@@ -95,23 +135,56 @@ const Interview = () => {
         setIsProcessing(false);
     };
 
-    const handleUserResponse = async (userText) => {
-        if (!userText.trim() || isProcessing) return;
+    const saveMessageToDatabase = async (dbInterviewId, role, content) => {
+        try {
+            const timestamp = new Date().toLocaleTimeString('en-US', { 
+                hour12: false, 
+                hour: '2-digit', 
+                minute: '2-digit', 
+                second: '2-digit' 
+            });
 
-        // Stop listening while processing
+            const { error } = await supabase.rpc('append_message_to_interview', {
+                interview_uuid: dbInterviewId,
+                message_role: role,
+                message_content: content
+            });
+
+            if (error) {
+                console.error('Error saving message:', error);
+            }
+        } catch (error) {
+            console.error('Error in saveMessageToDatabase:', error);
+        }
+    };
+
+    const handleUserResponse = async (userText) => {
+        if (!userText.trim() || isProcessing || !interviewId) return;
+
         if (isListening) {
             stopListening();
         }
 
-        dispatch({ type: 'ADD_MESSAGE', payload: { role: 'user', content: userText } });
+        // Add user message to local state
+        const userMessage = { role: 'user', content: userText };
+        dispatch({ type: 'ADD_MESSAGE', payload: userMessage });
+        
+        // Save user message to database
+        await saveMessageToDatabase(interviewId, 'user', userText);
+        
         setIsProcessing(true);
 
-        const contextMessages = state.messages.concat({ role: 'user', content: userText });
+        const contextMessages = state.messages.concat(userMessage);
         const response = await generateResponse(contextMessages, state.config);
 
         if (response) {
+            // Add AI response to local state
             dispatch({ type: 'ADD_MESSAGE', payload: response });
             setCurrentQuestion(response.content);
+            
+            // Save AI response to database
+            await saveMessageToDatabase(interviewId, response.role, response.content);
+            
             if (audioEnabled) {
                 speak(response.content);
             }
@@ -132,11 +205,33 @@ const Interview = () => {
         }
     };
 
-    const endInterview = () => {
+    const endInterview = async () => {
         cancel();
         stopListening();
+        
+        // Calculate duration
+        const duration = startTime ? Math.round((new Date() - startTime) / 60000) : 0;
+        
+        // Update interview as completed
+        if (interviewId) {
+            try {
+                await supabase
+                    .from('interviews')
+                    .update({
+                        status: 'completed',
+                        ended_at: new Date().toISOString(),
+                        duration_minutes: duration
+                    })
+                    .eq('id', interviewId);
+                
+                console.log('Interview ended and saved:', interviewId);
+            } catch (error) {
+                console.error('Error ending interview:', error);
+            }
+        }
+        
         dispatch({ type: 'END_INTERVIEW' });
-        navigate('/feedback');
+        navigate('/feedback', { state: { interviewId } });
     };
 
     return (
@@ -156,7 +251,7 @@ const Interview = () => {
                     }}
                 />
                 <motion.div 
-                    className="absolute bottom-[10%] right-[10%] w-[400px] h-[400px] bg-purple-500/5 rounded-full blur-[100px]"
+                    className="absolute bottom-[10%] right-[10%] w-[400px] h-[400px] bg-gray-500/5 rounded-full blur-[100px]"
                     animate={{
                         scale: [1, 1.3, 1],
                         opacity: [0.2, 0.4, 0.2]
@@ -175,9 +270,9 @@ const Interview = () => {
                 <div className="flex items-center gap-4">
                     <div className="px-4 py-2 bg-slate-800/50 backdrop-blur-sm border border-slate-700/50 rounded-full">
                         <span className="text-sm">
-                            <span className="font-semibold text-sky-400">{state.config.role}</span>
+                            <span className="font-semibold text-gray-300">{state.config.role}</span>
                             <span className="text-slate-500 mx-2">•</span>
-                            <span className="text-slate-400">{state.config.category}</span>
+                            <span className="text-slate-400">{state.config.industry}</span>
                         </span>
                     </div>
                     <div className="flex items-center gap-2 text-slate-400 text-sm">
@@ -234,9 +329,9 @@ const Interview = () => {
                                     className="space-y-3"
                                 >
                                     <div className="flex items-center justify-center gap-2">
-                                        <div className="w-2 h-2 bg-sky-400 rounded-full animate-bounce" style={{ animationDelay: '0ms' }} />
-                                        <div className="w-2 h-2 bg-sky-400 rounded-full animate-bounce" style={{ animationDelay: '150ms' }} />
-                                        <div className="w-2 h-2 bg-sky-400 rounded-full animate-bounce" style={{ animationDelay: '300ms' }} />
+                                        <div className="w-2 h-2 bg-gray-400 rounded-full animate-bounce" style={{ animationDelay: '0ms' }} />
+                                        <div className="w-2 h-2 bg-gray-400 rounded-full animate-bounce" style={{ animationDelay: '150ms' }} />
+                                        <div className="w-2 h-2 bg-gray-400 rounded-full animate-bounce" style={{ animationDelay: '300ms' }} />
                                     </div>
                                     <p className="text-slate-400">Analyzing your response...</p>
                                 </motion.div>
@@ -248,7 +343,7 @@ const Interview = () => {
                                     exit={{ opacity: 0, y: -10 }}
                                     className="space-y-3"
                                 >
-                                    <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-purple-500/10 border border-purple-500/30 text-purple-400 text-xs font-medium">
+                                    <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-gray-500/10 border border-gray-500/30 text-gray-300 text-xs font-medium">
                                         {isSpeaking ? '🔊 Speaking' : '👂 Listening'}
                                     </div>
                                     <p className="text-xl md:text-2xl font-medium text-slate-100 leading-relaxed">

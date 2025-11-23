@@ -3,6 +3,9 @@ import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-d
 import { InterviewProvider } from './context/InterviewContext';
 import { AuthProvider, useAuth } from './hooks/useAuth';
 import Home from './pages/Home';
+import Dashboard from './pages/Dashboard';
+import History from './pages/History';
+import InterviewDetail from './pages/InterviewDetail';
 import Setup from './pages/Setup';
 import Interview from './pages/Interview';
 import Feedback from './pages/Feedback';
@@ -28,12 +31,23 @@ function App() {
         <Router>
           <div className="min-h-screen bg-slate-900 text-white font-sans selection:bg-sky-500/30">
             <Routes>
+              <Route path="/" element={<Home />} />
               <Route path="/login" element={<Login />} />
               <Route path="/signup" element={<Signup />} />
 
-              <Route path="/" element={
+              <Route path="/dashboard" element={
                 <ProtectedRoute>
-                  <Home />
+                  <Dashboard />
+                </ProtectedRoute>
+              } />
+              <Route path="/history" element={
+                <ProtectedRoute>
+                  <History />
+                </ProtectedRoute>
+              } />
+              <Route path="/interview-detail/:id" element={
+                <ProtectedRoute>
+                  <InterviewDetail />
                 </ProtectedRoute>
               } />
               <Route path="/setup" element={

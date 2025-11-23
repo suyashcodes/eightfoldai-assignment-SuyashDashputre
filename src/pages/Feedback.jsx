@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useLocation } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { useInterview } from '../context/InterviewContext';
 import { useAuth } from '../hooks/useAuth';
@@ -7,56 +7,75 @@ import { generateFeedback } from '../services/ai';
 import { supabase } from '../services/supabase';
 import { Button } from '../components/Button';
 import { Card } from '../components/Card';
-import { CheckCircle, AlertCircle, BarChart2, Home } from 'lucide-react';
+import { CheckCircle, AlertCircle, BarChart2, Home, ArrowRight } from 'lucide-react';
 
 const Feedback = () => {
     const navigate = useNavigate();
+    const location = useLocation();
     const { state, dispatch } = useInterview();
     const { user } = useAuth();
     const [loading, setLoading] = useState(true);
     const [analysis, setAnalysis] = useState(null);
+    const interviewId = location.state?.interviewId;
 
     useEffect(() => {
-        if (state.messages.length === 0) {
-            navigate('/');
+        if (!interviewId || state.messages.length === 0) {
+            navigate('/dashboard');
             return;
         }
 
         const processFeedback = async () => {
             try {
-                // 1. Generate Feedback
-                const result = await generateFeedback(state.messages, state.config);
+                // Fetch complete interview data from database to get all context
+                const { data: interviewData, error: fetchError } = await supabase
+                    .from('interviews')
+                    .select('*')
+                    .eq('id', interviewId)
+                    .single();
+
+                if (fetchError) {
+                    console.error('Error fetching interview:', fetchError);
+                    throw fetchError;
+                }
+
+                // Build complete context object with all interview details
+                const completeContext = {
+                    role: interviewData.role,
+                    industry: interviewData.industry || interviewData.category,
+                    experience: interviewData.experience,
+                    jobDescription: interviewData.job_description,
+                    totalQuestions: state.messages.filter(m => m.role === 'assistant').length,
+                    totalResponses: state.messages.filter(m => m.role === 'user').length,
+                    conversationLength: state.messages.length
+                };
+
+                console.log('Generating feedback with complete context:', completeContext);
+
+                // 1. Generate Feedback with complete context
+                const result = await generateFeedback(state.messages, completeContext);
                 setAnalysis(result);
 
-                // 2. Save to Supabase
-                if (user && result) {
-                    const { data: interviewData, error: interviewError } = await supabase
+                // 2. Update existing interview record with feedback
+                if (user && result && interviewId) {
+                    const { error } = await supabase
                         .from('interviews')
-                        .insert({
-                            user_id: user.id,
-                            role: state.config.role,
-                            category: state.config.category,
-                            experience: state.config.experience,
-                            overall_score: result.overall_score,
-                            feedback_json: result
+                        .update({
+                            overall_score: result.overall_score || 7,
+                            communication_score: result.communication || 7,
+                            technical_score: result.technical || 6,
+                            feedback: {
+                                strengths: result.strengths || [],
+                                improvements: result.improvements || [],
+                                summary: result.summary || 'Good performance overall.'
+                            }
                         })
-                        .select()
-                        .single();
+                        .eq('id', interviewId);
 
-                    if (interviewError) throw interviewError;
-
-                    // 3. Save Messages
-                    const messagesToInsert = state.messages.map(msg => ({
-                        interview_id: interviewData.id,
-                        role: msg.role,
-                        content: msg.content
-                    }));
-
-                    const { error: messagesError } = await supabase
-                        .from('messages')
-                        .insert(messagesToInsert);
-
-                    if (messagesError) throw messagesError;
+                    if (error) {
+                        console.error('Error updating feedback:', error);
+                    } else {
+                        console.log('Feedback saved successfully');
+                    }
                 }
             } catch (error) {
                 console.error("Error saving interview:", error);
@@ -70,10 +89,10 @@ const Feedback = () => {
 
     if (loading) {
         return (
-            <div className="min-h-screen flex items-center justify-center">
+            <div className="min-h-screen bg-gradient-to-br from-gray-900 via-black to-gray-900 flex items-center justify-center">
                 <div className="text-center space-y-4">
-                    <div className="w-16 h-16 border-4 border-sky-500 border-t-transparent rounded-full animate-spin mx-auto" />
-                    <p className="text-slate-400">Generating your performance report...</p>
+                    <div className="w-16 h-16 border-4 border-blue-500 border-t-transparent rounded-full animate-spin mx-auto" />
+                    <p className="text-gray-400">Analyzing your performance...</p>
                 </div>
             </div>
         );
@@ -104,8 +123,8 @@ const Feedback = () => {
                         <h1 className="text-3xl font-bold">Interview Analysis</h1>
                         <p className="text-slate-400">Role: {state.config.role}</p>
                     </div>
-                    <Button variant="outline" onClick={() => navigate('/')}>
-                        <Home size={18} /> Home
+                    <Button variant="outline" onClick={() => navigate('/dashboard')}>
+                        <Home size={18} /> Dashboard
                     </Button>
                 </div>
 
@@ -162,6 +181,16 @@ const Feedback = () => {
                             )}
                         </ul>
                     </Card>
+                </div>
+
+                {/* Action Buttons */}
+                <div className="flex flex-col md:flex-row gap-4 justify-center pt-8">
+                    <Button onClick={() => navigate('/setup')} className="md:w-auto px-8 py-4">
+                        Practice Again
+                    </Button>
+                    <Button variant="outline" onClick={() => navigate('/dashboard')} className="md:w-auto px-8 py-4">
+                        Back to Dashboard
+                    </Button>
                 </div>
             </motion.div>
         </div>

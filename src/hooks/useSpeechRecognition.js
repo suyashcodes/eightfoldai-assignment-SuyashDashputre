@@ -140,8 +140,8 @@ export function useSpeechRecognition() {
         if (animationFrameRef.current) {
             cancelAnimationFrame(animationFrameRef.current);
         }
-        if (audioContextRef.current) {
-            audioContextRef.current.close();
+        if (audioContextRef.current && audioContextRef.current.state !== 'closed') {
+            audioContextRef.current.close().catch(err => console.warn('AudioContext close error:', err));
         }
         if (microphoneRef.current) {
             microphoneRef.current.getTracks().forEach(track => track.stop());
