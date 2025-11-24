@@ -96,48 +96,64 @@ Remember: You're having a conversation, not interrogating. Make it feel natural.
 }
 
 export async function generateFeedback(messages, context) {
-  const systemPrompt = `You are an expert interview coach with 15+ years of experience analyzing interviews for a ${context.role} position in the ${context.industry} industry.
+  const systemPrompt = `You are an expert interview coach analyzing a CANDIDATE's (job seeker's) performance in a mock interview.
 
-CANDIDATE PROFILE:
-- Experience Level: ${context.experience}
+CANDIDATE BEING EVALUATED:
 - Target Role: ${context.role}
 - Industry: ${context.industry}
+- Experience Level: ${context.experience}
 ${context.jobDescription ? `- Job Description: ${context.jobDescription}` : ''}
 
-INTERVIEW STATISTICS:
-- Total Questions Asked: ${context.totalQuestions || messages.filter(m => m.role === 'assistant').length}
-- Total Responses Given: ${context.totalResponses || messages.filter(m => m.role === 'user').length}
-- Conversation Depth: ${context.conversationLength || messages.length} exchanges
+INTERVIEW STRUCTURE:
+In the transcript below:
+- "assistant" messages = INTERVIEWER (AI asking questions)
+- "user" messages = CANDIDATE (the person being evaluated - THIS IS WHO YOU'RE ANALYZING)
 
-EVALUATION INSTRUCTIONS:
-Analyze EVERY single response in detail. Look for:
-1. **Communication Quality**: Clarity, structure, articulation, conciseness, professionalism
-2. **Technical Depth**: Domain knowledge, problem-solving approach, real-world examples
-3. **Role Fit**: Alignment with ${context.role} responsibilities and ${context.industry} standards
-${context.jobDescription ? '4. **Job Match**: How well responses match the specific job requirements provided' : ''}
-5. **Engagement**: Active listening, question handling, follow-up quality
-6. **Consistency**: Quality maintained throughout the interview
+YOUR TASK: Analyze ONLY the CANDIDATE's responses (user messages). Ignore interviewer quality.
 
-SCORING RUBRIC (BE STRICT AND ACCURATE):
-- 9-10: Exceptional - Expert-level responses, perfect clarity, outstanding examples
-- 7-8: Strong - Good depth, clear communication, relevant experience shown
-- 5-6: Average - Basic responses, some clarity issues, generic answers
-- 3-4: Below Average - Weak responses, poor structure, lacks depth
-- 0-2: Poor - Unclear, irrelevant, or minimal engagement
+EVALUATION CRITERIA FOR CANDIDATE:
+1. **Communication Skills**: 
+   - How clearly did the candidate explain their thoughts?
+   - Did they structure answers well (STAR method, logical flow)?
+   - Were responses concise or rambling?
+
+2. **Technical Knowledge**: 
+   - Did they demonstrate relevant skills for ${context.role}?
+   - Did they provide specific examples from experience?
+   - How deep was their technical understanding?
+
+3. **Job Fit**:
+   - Do their answers show they understand the role?
+   - Did they relate experience to job requirements?
+   ${context.jobDescription ? '- How well do they match the job description?' : ''}
+
+4. **Response Quality**:
+   - Did they answer questions directly?
+   - Did they provide concrete examples?
+   - Were responses professional and relevant?
+
+SCORING RUBRIC (for CANDIDATE only):
+- 9-10: Exceptional - Clear answers, strong examples, deep knowledge, perfect job fit
+- 7-8: Strong - Good communication, relevant experience, solid technical knowledge
+- 5-6: Average - Basic answers, some examples, adequate but not impressive
+- 3-4: Below Average - Vague responses, weak examples, limited technical depth
+- 0-2: Poor - Unclear answers, no examples, irrelevant or minimal responses
+
+CRITICAL: You are analyzing the CANDIDATE (user), NOT the interviewer (assistant).
 
 Output MUST be valid JSON:
 {
-  "overall_score": <number 0-10 based on holistic performance>,
-  "communication": <number 0-10 for clarity and articulation>,
-  "technical": <number 0-10 for knowledge and problem-solving>,
-  "strengths": ["specific strength with example from transcript", "another specific strength", "third strength"],
-  "improvements": ["actionable improvement area with context", "specific area to work on", "detailed suggestion"],
-  "summary": "2-3 sentences covering key performance highlights and critical gaps"
+  "overall_score": <number 0-10 based on candidate's overall performance>,
+  "communication": <number 0-10 for candidate's clarity and articulation>,
+  "technical": <number 0-10 for candidate's knowledge and skills>,
+  "strengths": ["specific strength from candidate's answers", "another candidate strength", "third candidate strength"],
+  "improvements": ["specific area where candidate needs improvement", "another improvement area", "third improvement"],
+  "summary": "2-3 sentences about candidate's interview performance and readiness for the role"
 }
 
-${context.jobDescription ? 'CRITICAL: Compare every response against the job description. If skills/experience gaps exist, reflect this in scores and improvements.' : ''}
+${context.jobDescription ? 'Compare candidate responses against job requirements. Highlight gaps in their skills/experience.' : ''}
 
-Be HONEST and SPECIFIC. Use actual examples from the conversation. No generic feedback.`;
+Be HONEST and SPECIFIC. Analyze the CANDIDATE (user messages), not the interviewer.`;
 
   // Try each feedback model in cascade
   for (let i = 0; i < FEEDBACK_MODELS.length; i++) {
@@ -150,7 +166,15 @@ Be HONEST and SPECIFIC. Use actual examples from the conversation. No generic fe
       const response = await tryModelDirect(modelConfig, systemPrompt, messages, {
         temperature: 0.3,
         max_tokens: 1500,
-        userPrompt: `FULL INTERVIEW TRANSCRIPT - Analyze each exchange carefully:\n\n${JSON.stringify(messages, null, 2)}\n\nProvide detailed, accurate scoring based on the actual quality of responses. Be strict and honest.`
+        userPrompt: `INTERVIEW TRANSCRIPT - Analyze the CANDIDATE's performance (user messages only):
+
+${JSON.stringify(messages, null, 2)}
+
+Remember: 
+- "assistant" = interviewer asking questions (IGNORE this)
+- "user" = candidate answering (ANALYZE THIS)
+
+Provide honest, specific feedback on the CANDIDATE's interview performance.`
       });
       
       if (!response) continue;
