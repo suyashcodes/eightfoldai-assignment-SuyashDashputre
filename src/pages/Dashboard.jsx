@@ -5,8 +5,9 @@ import { useAuth } from '../hooks/useAuth';
 import { supabase } from '../services/supabase';
 import { 
     TrendingUp, Target, Award, Clock, PlayCircle, 
-    ChevronRight, X, MessageSquare, Calendar, LogOut 
+    ChevronRight, X, MessageSquare, Calendar, LogOut, Trash2, Mic 
 } from 'lucide-react';
+import { HeroGeometric } from '@/components/ui/shape-landing-hero';
 
 const Dashboard = () => {
     const navigate = useNavigate();
@@ -15,6 +16,8 @@ const Dashboard = () => {
     const [stats, setStats] = useState(null);
     const [loading, setLoading] = useState(true);
     const [selectedInterview, setSelectedInterview] = useState(null);
+    const [showRecentRoles, setShowRecentRoles] = useState(true);
+    const [showInterviews, setShowInterviews] = useState(true);
 
     useEffect(() => {
         if (!user) {
@@ -44,6 +47,13 @@ const Dashboard = () => {
             const bestScore = completedInterviews.length > 0 ? Math.max(...completedInterviews.map(i => i.overall_score || 0)) : 0;
             const totalQuestions = completedInterviews.reduce((sum, i) => sum + (i.question_count || 0), 0);
 
+            // Calculate average scores for gauges
+            const totalComm = completedInterviews.reduce((sum, i) => sum + (i.communication_score || 0), 0);
+            const avgCommunication = completedInterviews.length > 0 ? Math.round(totalComm / completedInterviews.length) : 0;
+            
+            const totalTech = completedInterviews.reduce((sum, i) => sum + (i.technical_score || 0), 0);
+            const avgTechnical = completedInterviews.length > 0 ? Math.round(totalTech / completedInterviews.length) : 0;
+
             // Get unique recent roles (last 5)
             const recentRoles = [];
             const seenRoles = new Set();
@@ -67,6 +77,8 @@ const Dashboard = () => {
                 total: interviewsData?.length || 0,
                 completed: completedInterviews.length,
                 averageScore: avgScore,
+                avgCommunication: avgCommunication,
+                avgTechnical: avgTechnical,
                 bestScore: bestScore,
                 totalQuestions: totalQuestions,
                 recentRoles: recentRoles
@@ -79,6 +91,30 @@ const Dashboard = () => {
         }
     };
 
+    const handleDeleteInterview = async (interviewId, e) => {
+        e.stopPropagation(); // Prevent opening the detail popup
+        
+        if (!confirm('Are you sure you want to delete this interview? This action cannot be undone.')) {
+            return;
+        }
+
+        try {
+            const { error } = await supabase
+                .from('interviews')
+                .delete()
+                .eq('id', interviewId)
+                .eq('user_id', user.id);
+
+            if (error) throw error;
+
+            // Refresh the dashboard data
+            fetchDashboardData();
+        } catch (error) {
+            console.error('Error deleting interview:', error);
+            alert('Failed to delete interview. Please try again.');
+        }
+    };
+
     const handleLogout = async () => {
         await signOut();
         navigate('/login');
@@ -86,59 +122,111 @@ const Dashboard = () => {
 
     if (loading) {
         return (
-            <div className="min-h-screen bg-gradient-to-br from-gray-900 via-black to-gray-900 flex items-center justify-center">
+            <div className="min-h-screen bg-linear-to-br from-gray-900 via-black to-gray-900 flex items-center justify-center">
                 <div className="text-white">Loading...</div>
             </div>
         );
     }
 
     return (
-        <div className="min-h-screen bg-gradient-to-br from-gray-900 via-black to-gray-900 text-white">
-            <div className="max-w-7xl mx-auto px-4 py-8">
-                
-                {/* Header */}
-                <div className="flex justify-between items-center mb-8">
-                    <div>
-                        <h1 className="text-3xl font-bold mb-1">Welcome back, {user?.email?.split('@')[0]}!</h1>
-                        <p className="text-gray-400">Track your interview practice progress</p>
+        <div className="min-h-screen text-white relative overflow-hidden">
+            {/* Geometric Background */}
+            <div className="fixed inset-0 z-0">
+                <HeroGeometric badge="" title1="" title2="" />
+            </div>
+
+            <div className="relative z-10">
+                <div className="max-w-7xl mx-auto px-4 py-8">
+                    
+                    {/* Header with Logo */}
+                    <div className="flex flex-col md:flex-row justify-between items-start md:items-center mb-6 md:mb-8 gap-4">
+                        <div className="flex flex-col sm:flex-row items-start sm:items-center gap-4 sm:gap-6 w-full md:w-auto">
+                            <div className="flex items-center gap-3">
+                                <div className="w-11 h-11 bg-linear-to-br from-emerald-500/30 via-blue-500/30 to-purple-500/30 rounded-xl flex items-center justify-center backdrop-blur-sm border border-white/10">
+                                    <Mic size={24} className="text-emerald-400" />
+                                </div>
+                                <span className="text-xl font-bold bg-linear-to-r from-white via-emerald-200 to-blue-200 bg-clip-text text-transparent">InterviewAI</span>
+                            </div>
+                            <div className="hidden sm:block h-8 w-px bg-white/10" />
+                            <div>
+                                <h1 className="text-xl sm:text-2xl font-bold">Welcome back, {user?.email?.split('@')[0]}!</h1>
+                                <p className="text-xs sm:text-sm text-gray-400">Track your interview practice progress</p>
+                            </div>
+                        </div>
+                        <button
+                            onClick={handleLogout}
+                            className="flex items-center gap-2 px-4 py-2 bg-white/5 hover:bg-white/10 border border-white/10 rounded-lg transition-all self-start md:self-auto"
+                        >
+                            <LogOut size={18} />
+                            <span>Logout</span>
+                        </button>
                     </div>
-                    <button
-                        onClick={handleLogout}
-                        className="flex items-center gap-2 px-4 py-2 bg-white/5 hover:bg-white/10 border border-white/10 rounded-lg transition-all"
-                    >
-                        <LogOut size={18} />
-                        <span>Logout</span>
-                    </button>
-                </div>
 
                 {/* Stats Cards */}
                 {stats && stats.total > 0 ? (
-                    <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-8">
-                        <StatCard
-                            icon={Target}
-                            label="Total Interviews"
-                            value={stats.total}
-                            color="gray"
-                        />
-                        <StatCard
-                            icon={Award}
-                            label="Average Score"
-                            value={`${stats.averageScore}/10`}
-                            color="emerald"
-                        />
-                        <StatCard
-                            icon={TrendingUp}
-                            label="Best Score"
-                            value={`${stats.bestScore}/10`}
-                            color="slate"
-                        />
-                        <StatCard
-                            icon={MessageSquare}
-                            label="Questions Answered"
-                            value={stats.totalQuestions}
-                            color="zinc"
-                        />
-                    </div>
+                    <>
+                        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-3 sm:gap-4 mb-6 sm:mb-8">
+                            {/* Prepare Interview Card */}
+                            <motion.button
+                                whileHover={{ scale: 1.05 }}
+                                whileTap={{ scale: 0.95 }}
+                                onClick={() => navigate('/setup')}
+                                className="p-4 bg-linear-to-br from-gray-700 to-gray-800 rounded-xl shadow-lg hover:shadow-gray-700/30 transition-all border border-gray-600/30"
+                            >
+                                <PlayCircle size={24} className="text-emerald-400 mb-2" />
+                                <div className="text-sm font-bold text-white mb-1">Start New</div>
+                                <div className="text-xs text-gray-400">Interview</div>
+                            </motion.button>
+                            
+                            <StatCard
+                                icon={Target}
+                                label="Total Interviews"
+                                value={stats.total}
+                                color="gray"
+                            />
+                            <StatCard
+                                icon={Award}
+                                label="Average Score"
+                                value={`${stats.averageScore}/10`}
+                                color="emerald"
+                            />
+                            <StatCard
+                                icon={TrendingUp}
+                                label="Best Score"
+                                value={`${stats.bestScore}/10`}
+                                color="slate"
+                            />
+                            <StatCard
+                                icon={MessageSquare}
+                                label="Questions Answered"
+                                value={stats.totalQuestions}
+                                color="zinc"
+                            />
+                        </div>
+
+                        {/* Analytics Dashboard with 3 Half Circle Gauges */}
+                        <div className="mb-6 sm:mb-8">
+                            <h3 className="text-base sm:text-lg md:text-xl font-semibold mb-3 sm:mb-4">Interview Preparation Journey - Average Scores</h3>
+                            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-6">
+                                <HalfCircleGauge 
+                                    label="Overall Score" 
+                                    value={stats.averageScore} 
+                                    color="#10b981"
+                                />
+                                <HalfCircleGauge 
+                                    label="Communication" 
+                                    value={stats.avgCommunication} 
+                                    color="#3b82f6"
+                                />
+                                <HalfCircleGauge 
+                                    label="Technical Skills" 
+                                    value={stats.avgTechnical} 
+                                    color="#8b5cf6"
+                                />
+                            </div>
+                        </div>
+
+                    </>
                 ) : null}
 
                 {/* Start New Interview CTA */}
@@ -146,25 +234,50 @@ const Dashboard = () => {
                     whileHover={{ scale: 1.02 }}
                     whileTap={{ scale: 0.98 }}
                     onClick={() => navigate('/setup')}
-                    className="w-full mb-8 p-6 bg-gradient-to-r from-gray-700 to-gray-800 rounded-2xl shadow-lg shadow-gray-900/50 hover:shadow-gray-900/70 transition-all flex items-center justify-between"
+                    className="w-full mb-6 sm:mb-8 p-4 sm:p-6 bg-linear-to-r from-gray-700 to-gray-800 rounded-2xl shadow-lg shadow-gray-900/50 hover:shadow-gray-900/70 transition-all flex items-center justify-between"
                 >
-                    <div className="flex items-center gap-4">
-                        <div className="w-12 h-12 bg-white/20 rounded-full flex items-center justify-center">
-                            <PlayCircle size={24} />
+                    <div className="flex items-center gap-3 sm:gap-4">
+                        <div className="w-10 h-10 sm:w-12 sm:h-12 bg-white/20 rounded-full flex items-center justify-center">
+                            <PlayCircle size={20} className="sm:hidden" />
+                            <PlayCircle size={24} className="hidden sm:block" />
                         </div>
                         <div className="text-left">
-                            <h3 className="text-xl font-semibold">Start New Interview</h3>
-                            <p className="text-sm text-white/80">Practice and improve your skills</p>
+                            <h3 className="text-base sm:text-xl font-semibold">Start New Interview</h3>
+                            <p className="text-xs sm:text-sm text-white/80">Practice and improve your skills</p>
                         </div>
                     </div>
-                    <ChevronRight size={24} />
+                    <ChevronRight size={20} className="sm:hidden" />
+                    <ChevronRight size={24} className="hidden sm:block" />
                 </motion.button>
 
-                {/* Recent Roles - Quick Restart */}
+                {/* Recent Roles - Quick Restart - Collapsible */}
                 {stats?.recentRoles && stats.recentRoles.length > 0 && (
-                    <div className="mb-8">
-                        <h2 className="text-xl font-bold mb-4">Recent Practice Roles</h2>
-                        <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-4">
+                    <div className="mb-6 sm:mb-8">
+                        <div className="flex items-center justify-between mb-3 sm:mb-4">
+                            <h2 className="text-lg sm:text-xl md:text-2xl font-bold">Recent Practice Roles</h2>
+                            <button
+                                onClick={() => setShowRecentRoles(!showRecentRoles)}
+                                className="px-3 py-1.5 bg-white/5 hover:bg-white/10 border border-white/10 rounded-lg transition-all flex items-center gap-2"
+                            >
+                                <motion.div
+                                    animate={{ rotate: showRecentRoles ? 180 : 0 }}
+                                    transition={{ duration: 0.3 }}
+                                >
+                                    <ChevronRight size={16} className="rotate-90" />
+                                </motion.div>
+                                <span className="text-sm">{showRecentRoles ? 'Hide' : 'Show'}</span>
+                            </button>
+                        </div>
+                        <motion.div
+                            initial={false}
+                            animate={{ 
+                                height: showRecentRoles ? 'auto' : 0,
+                                opacity: showRecentRoles ? 1 : 0
+                            }}
+                            transition={{ duration: 0.3, ease: 'easeInOut' }}
+                            className="overflow-hidden"
+                        >
+                            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-4">
                             {stats.recentRoles.map((roleData, idx) => (
                                 <motion.button
                                     key={idx}
@@ -198,12 +311,37 @@ const Dashboard = () => {
                                 </motion.button>
                             ))}
                         </div>
+                        </motion.div>
                     </div>
                 )}
 
-                {/* Past Interviews */}
-                <div className="mb-8">
-                    <h2 className="text-2xl font-bold mb-4">Your Interviews</h2>
+                {/* Past Interviews - Collapsible */}
+                <div className="mb-6 sm:mb-8">
+                    <div className="flex items-center justify-between mb-3 sm:mb-4">
+                        <h2 className="text-lg sm:text-xl md:text-2xl font-bold">Your Interviews</h2>
+                        <button
+                            onClick={() => setShowInterviews(!showInterviews)}
+                            className="px-3 py-1.5 bg-white/5 hover:bg-white/10 border border-white/10 rounded-lg transition-all flex items-center gap-2"
+                        >
+                            <motion.div
+                                animate={{ rotate: showInterviews ? 180 : 0 }}
+                                transition={{ duration: 0.3 }}
+                            >
+                                <ChevronRight size={16} className="rotate-90" />
+                            </motion.div>
+                            <span className="text-sm">{showInterviews ? 'Hide' : 'Show'}</span>
+                        </button>
+                    </div>
+                    
+                    <motion.div
+                        initial={false}
+                        animate={{ 
+                            height: showInterviews ? 'auto' : 0,
+                            opacity: showInterviews ? 1 : 0
+                        }}
+                        transition={{ duration: 0.3, ease: 'easeInOut' }}
+                        className="overflow-hidden"
+                    >
                     
                     {interviews.length === 0 ? (
                         <div className="text-center py-12 bg-white/5 border border-white/10 rounded-2xl">
@@ -216,16 +354,19 @@ const Dashboard = () => {
                             </button>
                         </div>
                     ) : (
-                        <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-4">
+                        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-4">
                             {interviews.map((interview) => (
                                 <InterviewCard
                                     key={interview.id}
                                     interview={interview}
                                     onClick={() => setSelectedInterview(interview)}
+                                    onDelete={handleDeleteInterview}
                                 />
                             ))}
                         </div>
                     )}
+                    </motion.div>
+                </div>
                 </div>
             </div>
 
@@ -248,7 +389,7 @@ const StatCard = ({ icon: Icon, label, value, color }) => {
     };
 
     return (
-        <div className={`p-4 bg-gradient-to-br ${colorClasses[color]} border rounded-xl backdrop-blur-sm`}>
+        <div className={`p-4 bg-linear-to-br ${colorClasses[color]} border rounded-xl backdrop-blur-sm`}>
             <Icon size={20} className="text-gray-400 mb-2" />
             <div className="text-2xl font-bold mb-1">{value}</div>
             <div className="text-sm text-gray-400">{label}</div>
@@ -256,8 +397,70 @@ const StatCard = ({ icon: Icon, label, value, color }) => {
     );
 };
 
+// Half Circle Gauge Component
+const HalfCircleGauge = ({ label, value, color }) => {
+    // Calculate angle for the gauge (0-180 degrees for half circle)
+    const percentage = (value / 10) * 100;
+    const angle = (percentage / 100) * 180;
+    
+    return (
+        <div className="p-6 bg-white/5 border border-white/10 rounded-2xl flex flex-col items-center">
+            <div className="relative w-48 h-24 mb-4">
+                <svg className="w-full h-full" viewBox="0 0 200 100" style={{ overflow: 'visible' }}>
+                    {/* Background arc */}
+                    <path
+                        d="M 20 90 A 80 80 0 0 1 180 90"
+                        fill="none"
+                        stroke="#374151"
+                        strokeWidth="16"
+                        strokeLinecap="round"
+                    />
+                    {/* Colored arc - gradient effect */}
+                    <path
+                        d="M 20 90 A 80 80 0 0 1 180 90"
+                        fill="none"
+                        stroke={color}
+                        strokeWidth="16"
+                        strokeLinecap="round"
+                        strokeDasharray={`${(angle / 180) * 251.2} 251.2`}
+                        style={{
+                            filter: `drop-shadow(0 0 3px ${color}40)`,
+                            transition: 'stroke-dasharray 1s ease-out'
+                        }}
+                    />
+                    {/* Center value */}
+                    <text
+                        x="100"
+                        y="75"
+                        textAnchor="middle"
+                        className="text-4xl font-bold"
+                        fill="white"
+                    >
+                        {value}
+                    </text>
+                    <text
+                        x="100"
+                        y="90"
+                        textAnchor="middle"
+                        className="text-sm"
+                        fill="#9ca3af"
+                    >
+                        / 10
+                    </text>
+                </svg>
+            </div>
+            <div className="text-center">
+                <div className="text-lg font-semibold text-white">{label}</div>
+                <div className="text-sm text-gray-400 mt-1">
+                    {percentage.toFixed(0)}% Performance
+                </div>
+            </div>
+        </div>
+    );
+};
+
 // Interview Card Component
-const InterviewCard = ({ interview, onClick }) => {
+const InterviewCard = ({ interview, onClick, onDelete }) => {
     const formatDate = (dateString) => {
         const date = new Date(dateString);
         return date.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
@@ -268,40 +471,113 @@ const InterviewCard = ({ interview, onClick }) => {
         return date.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' });
     };
 
+    const hasMetrics = interview.overall_score || interview.communication_score || interview.technical_score;
+
     return (
         <motion.div
-            whileHover={{ scale: 1.02 }}
             onClick={onClick}
-            className="p-5 bg-white/5 hover:bg-white/10 border border-white/10 rounded-xl cursor-pointer transition-all"
+            className="p-5 bg-white/5 hover:bg-white/10 border border-white/10 rounded-xl cursor-pointer transition-all relative group"
         >
-            <div className="flex items-start justify-between mb-3">
+            {/* Flex layout: Details on left, Metrics centered, Delete on right */}
+            <div className="flex gap-4 items-center">
+                {/* Interview Details - Left Side */}
                 <div className="flex-1">
                     <h3 className="font-semibold text-lg mb-1">{interview.role}</h3>
-                    <p className="text-sm text-gray-400">{interview.industry}</p>
+                    <p className="text-sm text-gray-400 mb-3">{interview.industry}</p>
+                    
+                    <div className="space-y-2 text-xs text-gray-400">
+                        <div className="flex items-center gap-2">
+                            <Calendar size={14} />
+                            <span>{formatDate(interview.created_at)}</span>
+                        </div>
+                        {interview.question_count > 0 && (
+                            <div className="flex items-center gap-2">
+                                <MessageSquare size={14} />
+                                <span>{interview.question_count} questions</span>
+                            </div>
+                        )}
+                        {interview.experience && (
+                            <div className="flex items-center gap-2">
+                                <Target size={14} />
+                                <span>{interview.experience}</span>
+                            </div>
+                        )}
+                    </div>
                 </div>
-                {interview.overall_score && (
-                    <div className="px-3 py-1 bg-gray-700/50 border border-gray-600/50 rounded-lg text-sm font-semibold">
-                        {interview.overall_score}/10
+
+                {/* Metrics Section - Center Right */}
+                {hasMetrics ? (
+                    <div className="w-32 space-y-2 shrink-0 self-center">
+                        {/* Overall Score */}
+                        {interview.overall_score && (
+                            <div>
+                                <div className="flex justify-between text-xs mb-1">
+                                    <span className="text-gray-400">Overall</span>
+                                    <span className="text-emerald-400 font-semibold">{interview.overall_score}/10</span>
+                                </div>
+                                <div className="h-1.5 bg-gray-800 rounded-full overflow-hidden">
+                                    <div 
+                                        className="h-full bg-linear-to-r from-emerald-500 to-emerald-400 transition-all duration-500 rounded-full"
+                                        style={{ width: `${(interview.overall_score / 10) * 100}%` }}
+                                    />
+                                </div>
+                            </div>
+                        )}
+                        
+                        {/* Communication Score */}
+                        {interview.communication_score && (
+                            <div>
+                                <div className="flex justify-between text-xs mb-1">
+                                    <span className="text-gray-400">Comm</span>
+                                    <span className="text-blue-400 font-semibold">{interview.communication_score}/10</span>
+                                </div>
+                                <div className="h-1.5 bg-gray-800 rounded-full overflow-hidden">
+                                    <div 
+                                        className="h-full bg-linear-to-r from-blue-500 to-blue-400 transition-all duration-500 rounded-full"
+                                        style={{ width: `${(interview.communication_score / 10) * 100}%` }}
+                                    />
+                                </div>
+                            </div>
+                        )}
+                        
+                        {/* Technical Score */}
+                        {interview.technical_score && (
+                            <div>
+                                <div className="flex justify-between text-xs mb-1">
+                                    <span className="text-gray-400">Tech</span>
+                                    <span className="text-purple-400 font-semibold">{interview.technical_score}/10</span>
+                                </div>
+                                <div className="h-1.5 bg-gray-800 rounded-full overflow-hidden">
+                                    <div 
+                                        className="h-full bg-linear-to-r from-purple-500 to-purple-400 transition-all duration-500 rounded-full"
+                                        style={{ width: `${(interview.technical_score / 10) * 100}%` }}
+                                    />
+                                </div>
+                            </div>
+                        )}
+                    </div>
+                ) : (
+                    <div className="w-32 flex items-center justify-center shrink-0">
+                        <div className="text-xs text-gray-500 text-center">
+                            No metrics
+                        </div>
                     </div>
                 )}
             </div>
 
-            <div className="flex items-center gap-4 text-xs text-gray-400">
-                <div className="flex items-center gap-1">
-                    <Calendar size={14} />
-                    <span>{formatDate(interview.created_at)}</span>
-                </div>
-                {interview.question_count > 0 && (
-                    <div className="flex items-center gap-1">
-                        <MessageSquare size={14} />
-                        <span>{interview.question_count} questions</span>
-                    </div>
-                )}
-            </div>
-
-            <div className="mt-3 flex items-center text-sm text-gray-300 font-medium">
-                View Details
-                <ChevronRight size={16} className="ml-1" />
+            {/* View Details Footer with Delete */}
+            <div className="mt-4 pt-3 border-t border-white/10 flex items-center justify-between text-sm">
+                <span className="text-emerald-400 font-medium flex items-center gap-1">
+                    View Details
+                    <ChevronRight size={16} />
+                </span>
+                <button
+                    onClick={(e) => onDelete(interview.id, e)}
+                    className="p-2 bg-red-500/10 hover:bg-red-500/20 border border-red-500/30 hover:border-red-500/50 rounded-lg transition-all"
+                    title="Delete interview"
+                >
+                    <Trash2 size={14} className="text-red-400" />
+                </button>
             </div>
         </motion.div>
     );

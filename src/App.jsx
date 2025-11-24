@@ -2,7 +2,7 @@ import React from 'react';
 import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom';
 import { InterviewProvider } from './context/InterviewContext';
 import { AuthProvider, useAuth } from './hooks/useAuth';
-import Home from './pages/Home';
+import Landing from './pages/Landing';
 import Dashboard from './pages/Dashboard';
 import History from './pages/History';
 import InterviewDetail from './pages/InterviewDetail';
@@ -31,7 +31,7 @@ function App() {
         <Router>
           <div className="min-h-screen bg-slate-900 text-white font-sans selection:bg-sky-500/30">
             <Routes>
-              <Route path="/" element={<Home />} />
+              <Route path="/" element={<Landing />} />
               <Route path="/login" element={<Login />} />
               <Route path="/signup" element={<Signup />} />
 

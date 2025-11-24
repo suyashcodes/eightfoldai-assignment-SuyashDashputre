@@ -1,14 +1,17 @@
 const OPENROUTER_API_KEY = import.meta.env.VITE_OPENROUTER_API_KEY;
 const OPENAI_API_KEY = import.meta.env.VITE_OPENAI_API_KEY;
+const GEMINI_API_KEY = import.meta.env.VITE_GEMINI_API_KEY;
 const SITE_URL = 'http://localhost:5173';
 const SITE_NAME = 'Interview Practice Partner';
 
 // ============================================
 // MODEL CASCADE CONFIGURATION
 // Try models from best to fallback
+// Priority: Gemini Flash (free) -> Mistral -> Others
 // ============================================
 
 const INTERVIEW_MODELS = [
+  { provider: 'gemini', model: 'gemini-1.5-flash', name: 'Gemini Flash' },
   { provider: 'openrouter', model: 'mistralai/mistral-7b-instruct:free', name: 'Mistral 7B' },
   { provider: 'openrouter', model: 'google/gemini-flash-1.5-8b', name: 'Gemini Flash 8B' },
   { provider: 'openrouter', model: 'openai/gpt-3.5-turbo', name: 'GPT-3.5 via OpenRouter' },
@@ -16,6 +19,7 @@ const INTERVIEW_MODELS = [
 ];
 
 const FEEDBACK_MODELS = [
+  { provider: 'gemini', model: 'gemini-1.5-flash', name: 'Gemini Flash' },
   { provider: 'openrouter', model: 'mistralai/mistral-7b-instruct:free', name: 'Mistral 7B' },
   { provider: 'openrouter', model: 'google/gemini-flash-1.5-8b', name: 'Gemini Flash 8B' },
   { provider: 'openrouter', model: 'openai/gpt-3.5-turbo', name: 'GPT-3.5 via OpenRouter' },
@@ -27,11 +31,11 @@ const FEEDBACK_MODELS = [
 // ============================================
 
 export async function generateResponse(messages, context) {
-  if (!OPENROUTER_API_KEY && !OPENAI_API_KEY) {
+  if (!GEMINI_API_KEY && !OPENROUTER_API_KEY && !OPENAI_API_KEY) {
     console.warn('Missing API Keys');
     return { 
       role: 'assistant',
-      content: "I'm sorry, no API keys are configured. Please add OpenRouter or OpenAI API key to continue." 
+      content: "I'm sorry, no API keys are configured. Please add Gemini, OpenRouter or OpenAI API key to continue." 
     };
   }
 
@@ -220,7 +224,47 @@ Provide honest, specific feedback on the CANDIDATE's interview performance.`
 async function tryModel(modelConfig, systemPrompt, messages, options = {}) {
   const { provider, model } = modelConfig;
   
-  if (provider === 'openrouter') {
+  if (provider === 'gemini') {
+    if (!GEMINI_API_KEY) return null;
+    
+    // Combine system prompt with first user message for Gemini
+    const geminiMessages = messages.map(msg => ({
+      role: msg.role === 'assistant' ? 'model' : 'user',
+      parts: [{ text: msg.content }]
+    }));
+    
+    // Add system prompt as first user message
+    geminiMessages.unshift({
+      role: 'user',
+      parts: [{ text: systemPrompt + "\n\nPlease start the interview now." }]
+    });
+    
+    const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${GEMINI_API_KEY}`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json"
+      },
+      body: JSON.stringify({
+        contents: geminiMessages,
+        generationConfig: {
+          temperature: options.temperature || 0.7,
+          maxOutputTokens: options.max_tokens || 200
+        }
+      })
+    });
+
+    if (!response.ok) {
+      const errorBody = await response.text();
+      throw new Error(`Gemini Error: ${response.status} - ${errorBody}`);
+    }
+
+    const data = await response.json();
+    return {
+      role: 'assistant',
+      content: data.candidates[0].content.parts[0].text
+    };
+    
+  } else if (provider === 'openrouter') {
     if (!OPENROUTER_API_KEY) return null;
     
     const response = await fetch("https://openrouter.ai/api/v1/chat/completions", {
@@ -289,7 +333,38 @@ async function tryModelDirect(modelConfig, systemPrompt, messages, options = {})
   const { provider, model } = modelConfig;
   const userPrompt = options.userPrompt || '';
   
-  if (provider === 'openrouter') {
+  if (provider === 'gemini') {
+    if (!GEMINI_API_KEY) return null;
+    
+    const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${GEMINI_API_KEY}`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json"
+      },
+      body: JSON.stringify({
+        contents: [{
+          role: 'user',
+          parts: [{ text: systemPrompt + "\n\n" + userPrompt }]
+        }],
+        generationConfig: {
+          temperature: options.temperature || 0.3,
+          maxOutputTokens: options.max_tokens || 1500
+        }
+      })
+    });
+
+    if (!response.ok) {
+      const errorBody = await response.text();
+      throw new Error(`Gemini Error: ${response.status}`);
+    }
+
+    const data = await response.json();
+    return {
+      role: 'assistant',
+      content: data.candidates[0].content.parts[0].text
+    };
+    
+  } else if (provider === 'openrouter') {
     if (!OPENROUTER_API_KEY) return null;
     
     const response = await fetch("https://openrouter.ai/api/v1/chat/completions", {
